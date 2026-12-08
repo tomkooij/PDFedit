@@ -9,9 +9,18 @@ Een eenvoudige app voor in de browser. Je kunt er pagina's mee uit een PDF knipp
 ## Functies
 
 - **PDF openen:** sleep een PDF in het venster of klik op *PDF openen…*. Beveiligde PDF's vragen om het wachtwoord.
-- **Knippen:** klik op pagina's om ze te selecteren (Shift-klik voor een reeks) of typ een reeks zoals `1-3, 7, 9-`. Met *Download selectie* krijg je een nieuwe PDF met alleen die pagina's.
-- **Weglakken:** dubbelklik op een pagina of klik op ✎ en trek vlakken over tekst of plaatjes.
-  - Met × verwijder je een vlak, met Ctrl+Z maak je iets ongedaan en met ←/→ blader je tussen pagina's.
+- **Twee weergaven:**
+  - **Overzicht:** alle pagina's als miniaturen.
+  - **Bladeren:** grote pagina's onder elkaar.
+    - Kies *1 pagina* of *2 pagina's* (beeldvullend), of *Breedte*.
+    - Zoomen doe je met + en −, met Ctrl+scroll of met de toetsen + en −.
+    - Bladeren gaat met ←/→ of door te scrollen. Met Home/End spring je naar het begin of eind, en je kunt ook een paginanummer intypen.
+    - ⛶ (of F) zet volledig scherm aan. Esc gaat terug naar het overzicht.
+- **Knippen:** selecteer pagina's en klik op *Download selectie* voor een nieuwe PDF met alleen die pagina's.
+  - In het overzicht klik je op een pagina, in de bladermodus op het paginanummer erboven. Shift-klik selecteert een reeks.
+  - Je kunt ook een reeks typen, zoals `1-3, 7, 9-`.
+- **Weglakken:** trek in de bladermodus vlakken over tekst of plaatjes. In het overzicht open je een pagina groot met een dubbelklik of met ✎.
+  - Met × verwijder je een vlak, met *vlakken wissen* leeg je een hele pagina en met Ctrl+Z maak je iets ongedaan.
   - Je kunt kiezen voor zwarte of witte vlakken, en voor een kwaliteit van 150, 200 of 300 dpi.
 - Weglakkingen worden bij **elke** download toegepast, dus ook bij *Download selectie*.
 
@@ -51,7 +60,7 @@ Om lokaal te testen kun je `PDFedit.html` direct openen of een webserver starten
 
 Een paar technische keuzes:
 - **PDF-worker:** de worker van pdf.js zit als tekst in de pagina en wordt via een Blob-URL gestart. Daardoor werkt de app ook vanaf `file://`.
-- **Grote scans:** voor grote scan-PDF's worden de miniaturen één voor één gerenderd (maximaal 2 tegelijk). Na elke pagina wordt het geheugen vrijgegeven.
+- **Grote scans:** pagina's worden maximaal 2 tegelijk gerenderd, alleen als ze (bijna) in beeld zijn. Na elke pagina wordt het geheugen van de scan vrijgegeven, en in de bladermodus worden pagina's die ver uit beeld zijn weer opgeruimd.
 
 ## Licentie
 

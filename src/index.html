@@ -16,7 +16,7 @@
   <input type="file" id="fileInput" accept="application/pdf,.pdf" hidden>
 </header>
 
-<main id="main">
+<main id="main" tabindex="-1">
   <section id="dropZone" class="drop-zone">
     <div class="drop-inner">
       <div class="drop-icon">📄</div>
@@ -31,7 +31,28 @@
   </section>
 
   <section id="workspace" hidden>
-    <div class="toolbar">
+    <div class="toolbar" id="toolbar">
+      <div class="group">
+        <div class="seg" role="group" aria-label="Weergave">
+          <button class="seg-btn active" id="modeGrid" title="Alle pagina's als miniaturen">▦ Overzicht</button>
+          <button class="seg-btn" id="modeView" title="Bladeren met grote pagina's">▭ Bladeren</button>
+        </div>
+      </div>
+      <div class="group viewer-only">
+        <button class="btn small" id="vPrev" title="Vorige (←)">◀</button>
+        <span class="pagejump"><input id="vPage" type="number" min="1" value="1" title="Ga naar pagina"> / <span id="vCount">1</span></span>
+        <button class="btn small" id="vNext" title="Volgende (→)">▶</button>
+        <span class="divider"></span>
+        <button class="btn small" id="zOut" title="Uitzoomen (Ctrl+scroll)">−</button>
+        <span id="zLabel" class="zlabel">100%</span>
+        <button class="btn small" id="zIn" title="Inzoomen (Ctrl+scroll)">+</button>
+        <div class="seg">
+          <button class="seg-btn" id="fitPage" title="Eén pagina beeldvullend">1 pagina</button>
+          <button class="seg-btn" id="fitTwo" title="Twee pagina's naast elkaar, beeldvullend">2 pagina's</button>
+          <button class="seg-btn" id="fitWidth" title="Paginabreedte">Breedte</button>
+        </div>
+        <button class="btn small" id="fullscreen" title="Volledig scherm (F)">⛶</button>
+      </div>
       <div class="group">
         <button class="btn small" id="selAll">Alles</button>
         <button class="btn small" id="selNone">Geen</button>
@@ -48,27 +69,12 @@
         <button class="btn" id="dlAll">Download hele document</button>
       </div>
     </div>
-    <p class="hint">Klik op een pagina om hem te selecteren (Shift-klik voor een reeks). Dubbelklik of klik op <b>✎</b> om vlakken weg te lakken. Weglakkingen worden bij elke download toegepast.</p>
+    <p class="hint grid-only">Klik op een pagina om hem te selecteren (Shift-klik voor een reeks). Dubbelklik of klik op <b>✎</b> om de pagina groot te openen en vlakken weg te lakken. Weglakkingen worden bij elke download toegepast.</p>
+    <p class="hint viewer-only">Sleep op een pagina om een vlak te tekenen. Met × verwijder je een vlak, Ctrl+Z maakt ongedaan. Klik op het paginanummer boven een pagina om hem te selecteren. Zoomen: Ctrl+scroll of + en −. Bladeren: ← → of scrollen.</p>
     <div id="grid" class="grid"></div>
+    <div id="viewer" class="viewer"></div>
   </section>
 </main>
-
-<div id="editor" class="editor" hidden>
-  <div class="editor-bar">
-    <button class="btn small" id="edPrev" title="Vorige pagina (←)">◀</button>
-    <span id="edLabel"></span>
-    <button class="btn small" id="edNext" title="Volgende pagina (→)">▶</button>
-    <span class="muted sep">Sleep om een vlak te tekenen. Klik op × om het te verwijderen. Ctrl+Z = ongedaan maken.</span>
-    <button class="btn small" id="edClear">Wis vlakken op deze pagina</button>
-    <button class="btn primary small" id="edClose">Klaar (Esc)</button>
-  </div>
-  <div class="editor-stage" id="edStage">
-    <div class="page-wrap" id="edWrap">
-      <canvas id="edCanvas"></canvas>
-      <div class="overlay" id="edOverlay"></div>
-    </div>
-  </div>
-</div>
 
 <div id="busy" class="busy" hidden><div class="busy-box"><div class="spinner"></div><div id="busyText">Bezig…</div></div></div>
 <div id="dragShade" class="drag-shade" hidden><div>Laat los om de PDF te openen</div></div>

@@ -32,7 +32,7 @@ main { flex: 1; overflow: auto; }
 .howto li { margin: 6px 0; }
 .privacy { font-size: 12px; color: #1d7a46; }
 
-.toolbar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 22px; padding: 10px 18px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.toolbar { position: sticky; top: 0; left: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 22px; padding: 10px 18px; background: var(--panel); border-bottom: 1px solid var(--line); }
 .group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .hint { margin: 12px 18px 0; color: var(--muted); font-size: 13px; }
 
@@ -50,13 +50,35 @@ main { flex: 1; overflow: auto; }
 .edit-btn { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 2px 8px; cursor: pointer; font-size: 13px; }
 .edit-btn:hover { border-color: var(--accent); color: var(--accent); }
 
-.editor { position: fixed; inset: 0; z-index: 20; background: #3a3f48; display: flex; flex-direction: column; }
-.editor-bar { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: var(--panel); flex-wrap: wrap; }
-.editor-bar .sep { flex: 1; font-size: 12px; min-width: 200px; }
-#edLabel { min-width: 110px; text-align: center; font-weight: 600; }
-.editor-stage { flex: 1; overflow: auto; display: flex; align-items: flex-start; justify-content: center; padding: 20px; }
-.page-wrap { position: relative; box-shadow: 0 4px 20px rgba(0,0,0,.4); background: #fff; flex: none; }
-.page-wrap canvas { display: block; }
+/* view switching */
+#workspace.mode-grid .viewer-only, #workspace.mode-viewer .grid-only { display: none !important; }
+#workspace.mode-viewer #grid, #workspace.mode-grid #viewer { display: none; }
+main.dark { background: #4a505a; }
+main.dark .hint { color: #d6dae0; }
+main:focus { outline: none; }
+
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+.seg-btn { border: none; background: #fff; padding: 5px 11px; font: inherit; cursor: pointer; color: var(--text); white-space: nowrap; }
+.seg-btn + .seg-btn { border-left: 1px solid var(--line); }
+.seg-btn:hover { background: #f3f5f8; }
+.seg-btn.active { background: var(--accent); color: #fff; }
+.divider { width: 1px; height: 22px; background: var(--line); margin: 0 4px; }
+.pagejump input { width: 58px; font: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 3px 5px; text-align: right; }
+.zlabel { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
+
+/* viewer (bladeren) */
+.viewer { display: grid; width: max-content; min-width: 100%; justify-content: center; align-items: start; gap: 14px 18px; padding: 10px 16px 40px; }
+.vpage { position: relative; }
+.vhead { display: flex; align-items: center; gap: 8px; height: 26px; font-size: 13px; color: #e8ebef; }
+.vhead .pnum { cursor: pointer; padding: 2px 8px 2px 4px; border-radius: 6px; }
+.vhead .pnum:hover { background: rgba(255,255,255,.12); }
+.vhead .vclear { margin-left: auto; border: none; background: transparent; color: #e8ebef; font-size: 12px; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
+.vhead .vclear:hover { background: rgba(255,255,255,.12); }
+.vpage.selected .vhead .pnum { background: var(--accent); color: #fff; }
+.vsheet { position: relative; background: #fff; box-shadow: 0 3px 14px rgba(0,0,0,.35); }
+.vpage.selected .vsheet { outline: 4px solid var(--accent); }
+.vsheet canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
 .overlay { position: absolute; inset: 0; cursor: crosshair; touch-action: none; }
 .overlay .r { position: absolute; background: rgba(0,0,0,.55); outline: 2px solid var(--red); }
 .overlay .r.draft { background: rgba(210,59,59,.25); outline-style: dashed; }

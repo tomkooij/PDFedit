@@ -78,7 +78,11 @@
         (encrypted ? ' — beveiligd: alle pagina\'s worden bij downloaden als afbeelding opgeslagen' : '');
       $('dropZone').hidden = true;
       $('workspace').hidden = false;
+      history.length = 0;
+      view.current = 0;
       buildGrid();
+      buildViewer();
+      setMode('grid');
       updateSelectionUI();
     } catch (err) {
       console.error(err);
@@ -117,13 +121,13 @@
         <div class="card-foot">
           <span class="pnum"><input type="checkbox" tabindex="-1"> ${i + 1}</span>
           <span class="badge" hidden></span>
-          <button class="edit-btn" title="Vlakken weglakken op deze pagina">✎</button>
+          <button class="edit-btn" title="Groot openen om vlakken weg te lakken">✎</button>
         </div>`;
       card.addEventListener('click', (e) => {
-        if (e.target.closest('.edit-btn')) { openEditor(i); return; }
+        if (e.target.closest('.edit-btn')) { view.fit = 'page'; setMode('viewer', i); return; }
         toggleSelect(i, e.shiftKey);
       });
-      card.addEventListener('dblclick', (e) => { if (!e.target.closest('.card-foot')) openEditor(i); });
+      card.addEventListener('dblclick', (e) => { if (!e.target.closest('.card-foot')) { view.fit = 'page'; setMode('viewer', i); } });
       grid.appendChild(card);
       thumbObserver.observe(card);
       drawThumbRedactions(i);
@@ -203,6 +207,11 @@
       card.classList.toggle('selected', on);
       card.querySelector('input').checked = on;
     });
+    [...viewer.children].forEach((el, i) => {
+      const on = state.selected.has(i);
+      el.classList.toggle('selected', on);
+      el.querySelector('input').checked = on;
+    });
     const n = state.selected.size;
     $('selCount').textContent = n ? `${n} van ${state.pageCount} geselecteerd` : 'niets geselecteerd';
     $('dlSel').disabled = !n;
@@ -230,128 +239,316 @@
     updateSelectionUI();
   }
 
-  // ---------- redaction editor ----------
-  const ed = { page: 0, renderTask: null, draft: null, start: null, history: [] };
-  const overlay = $('edOverlay');
+  // ---------- redactions: shared by overview and viewer ----------
+  const history = []; // undo stack: { page, rects }
 
-  function openEditor(i) {
-    $('editor').hidden = false;
-    ed.history = [];
-    showEditorPage(i);
+  function setRects(i, rects) {
+    history.push({ page: i, rects: state.redactions[i] });
+    state.redactions[i] = rects;
+    state.dirty = true;
+    refreshRects(i);
   }
-  function closeEditor() {
-    $('editor').hidden = true;
-    if (ed.renderTask) ed.renderTask.cancel();
-  }
-
-  async function showEditorPage(i) {
-    ed.page = i;
-    $('edLabel').textContent = `Pagina ${i + 1} / ${state.pageCount}`;
-    $('edPrev').disabled = i === 0;
-    $('edNext').disabled = i === state.pageCount - 1;
-
-    const stage = $('edStage');
-    const { w, h } = state.sizes[i];
-    const fit = Math.min((stage.clientWidth - 40) / w, (stage.clientHeight - 40) / h);
-    const scale = Math.max(0.5, Math.min(fit, 3));
-    const cssW = Math.floor(w * scale), cssH = Math.floor(h * scale);
-    const wrap = $('edWrap');
-    wrap.style.width = cssW + 'px'; wrap.style.height = cssH + 'px';
-    drawEditorRects();
-
-    if (ed.renderTask) ed.renderTask.cancel();
-    const page = await state.pdf.getPage(i + 1);
-    const dpr = window.devicePixelRatio || 1;
-    const vp = page.getViewport({ scale: scale * dpr });
-    const canvas = $('edCanvas');
-    canvas.width = Math.ceil(vp.width); canvas.height = Math.ceil(vp.height);
-    canvas.style.width = cssW + 'px'; canvas.style.height = cssH + 'px';
-    ed.renderTask = page.render({ canvasContext: canvas.getContext('2d'), viewport: vp });
-    try { await ed.renderTask.promise; } catch (e) { /* cancelled */ }
-    page.cleanup();
+  function refreshRects(i) { drawThumbRedactions(i); drawViewerRects(i); }
+  function undo() {
+    const h = history.pop();
+    if (!h) return;
+    state.redactions[h.page] = h.rects;
+    state.dirty = true;
+    refreshRects(h.page);
+    if (view.mode === 'viewer') scrollToPage(h.page, true);
   }
 
-  function drawEditorRects() {
-    overlay.innerHTML = '';
-    state.redactions[ed.page].forEach((r, idx) => {
+  const clamp = (v) => Math.min(1, Math.max(0, v));
+  function attachDrawing(overlay, i) {
+    let start = null, draft = null;
+    const rel = (e) => {
+      const b = overlay.getBoundingClientRect();
+      return { x: clamp((e.clientX - b.left) / b.width), y: clamp((e.clientY - b.top) / b.height) };
+    };
+    const rectFrom = (p) => ({ x: Math.min(start.x, p.x), y: Math.min(start.y, p.y), w: Math.abs(p.x - start.x), h: Math.abs(p.y - start.y) });
+    const place = (el, r) => Object.assign(el.style, { left: r.x * 100 + '%', top: r.y * 100 + '%', width: r.w * 100 + '%', height: r.h * 100 + '%' });
+    overlay.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || e.target.closest('.x')) return;
+      e.preventDefault();
+      overlay.setPointerCapture(e.pointerId);
+      start = rel(e);
+      draft = document.createElement('div');
+      draft.className = 'r draft';
+      overlay.appendChild(draft);
+      place(draft, rectFrom(start));
+    });
+    overlay.addEventListener('pointermove', (e) => { if (start) place(draft, rectFrom(rel(e))); });
+    overlay.addEventListener('pointerup', (e) => {
+      if (!start) return;
+      const r = rectFrom(rel(e));
+      start = null; draft.remove(); draft = null;
+      const b = overlay.getBoundingClientRect();
+      if (r.w * b.width < 4 || r.h * b.height < 4) return; // just a click
+      setRects(i, [...state.redactions[i], r]);
+    });
+    overlay.addEventListener('pointercancel', () => { if (draft) draft.remove(); start = draft = null; });
+  }
+
+  function drawEditableRects(overlay, i) {
+    overlay.querySelectorAll('.r:not(.draft)').forEach((n) => n.remove());
+    state.redactions[i].forEach((r, idx) => {
       const d = rectEl(r);
       const x = document.createElement('button');
       x.className = 'x'; x.textContent = '×'; x.title = 'Vlak verwijderen';
-      x.addEventListener('pointerdown', (e) => e.stopPropagation());
-      x.addEventListener('click', () => {
-        ed.history.push({ page: ed.page, rects: state.redactions[ed.page].slice() });
-        state.redactions[ed.page].splice(idx, 1);
-        changed();
-      });
+      x.addEventListener('click', () => setRects(i, state.redactions[i].filter((_, k) => k !== idx)));
       d.appendChild(x);
       overlay.appendChild(d);
     });
   }
 
-  function changed() { state.dirty = true; drawEditorRects(); drawThumbRedactions(ed.page); }
+  // ---------- viewer ("bladeren"): big pages, zoom, 1 or 2 pages side by side ----------
+  const main = $('main');
+  const viewer = $('viewer');
+  const VIEW_CONCURRENCY = 2;
+  const MAX_CANVAS_PIXELS = 16e6;
+  const view = { mode: 'grid', fit: 'page', scale: 1, cols: 1, current: 0 };
+  const vr = { visible: new Set(), wanted: new Set(), active: 0, gen: 0, scaleOf: new Map(), observer: null };
 
-  function relPos(e) {
-    const b = overlay.getBoundingClientRect();
-    return { x: clamp((e.clientX - b.left) / b.width), y: clamp((e.clientY - b.top) / b.height) };
+  function buildViewer() {
+    if (vr.observer) vr.observer.disconnect();
+    viewer.innerHTML = '';
+    vr.visible.clear(); vr.wanted.clear(); vr.scaleOf.clear(); vr.active = 0; vr.gen++;
+    vr.observer = new IntersectionObserver((entries) => {
+      for (const en of entries) {
+        const i = +en.target.dataset.i;
+        if (en.isIntersecting) {
+          vr.visible.add(i);
+          if (vr.scaleOf.get(i) !== view.scale) vr.wanted.add(i);
+        } else {
+          // Far out of view: free the canvas so long scan documents don't eat all memory.
+          vr.visible.delete(i); vr.wanted.delete(i);
+          const c = en.target.querySelector('canvas');
+          if (c) { c.width = c.height = 0; c.remove(); }
+          vr.scaleOf.delete(i);
+        }
+      }
+      pumpViewer();
+    }, { root: main, rootMargin: '100% 50%' });
+
+    for (let i = 0; i < state.pageCount; i++) {
+      const el = document.createElement('div');
+      el.className = 'vpage';
+      el.dataset.i = i;
+      el.innerHTML = `
+        <div class="vhead">
+          <span class="pnum" title="Klik om te selecteren (Shift-klik voor een reeks)"><input type="checkbox" tabindex="-1"> Pagina ${i + 1}</span>
+          <span class="badge" hidden></span>
+          <button class="vclear" hidden title="Alle vlakken op deze pagina verwijderen">vlakken wissen</button>
+        </div>
+        <div class="vsheet"><div class="overlay"></div></div>`;
+      el.querySelector('.pnum').addEventListener('click', (e) => toggleSelect(i, e.shiftKey));
+      el.querySelector('.vclear').addEventListener('click', () => setRects(i, []));
+      attachDrawing(el.querySelector('.overlay'), i);
+      viewer.appendChild(el);
+      vr.observer.observe(el);
+      drawViewerRects(i);
+    }
+    $('vCount').textContent = state.pageCount;
+    $('vPage').max = state.pageCount;
   }
-  const clamp = (v) => Math.min(1, Math.max(0, v));
 
-  overlay.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0) return;
-    overlay.setPointerCapture(e.pointerId);
-    ed.start = relPos(e);
-    ed.draft = document.createElement('div');
-    ed.draft.className = 'r draft';
-    overlay.appendChild(ed.draft);
-    updateDraft(ed.start);
+  function drawViewerRects(i) {
+    const el = viewer.children[i];
+    if (!el) return;
+    drawEditableRects(el.querySelector('.overlay'), i);
+    const n = state.redactions[i].length;
+    const badge = el.querySelector('.badge');
+    badge.hidden = !n;
+    badge.textContent = `${n} vlak${n === 1 ? '' : 'ken'}`;
+    el.querySelector('.vclear').hidden = !n;
+  }
+
+  function pumpViewer() {
+    while (vr.active < VIEW_CONCURRENCY && vr.wanted.size) {
+      // Nearest to the current page first.
+      let best = null;
+      for (const i of vr.wanted) if (best === null || Math.abs(i - view.current) < Math.abs(best - view.current)) best = i;
+      vr.wanted.delete(best);
+      vr.active++;
+      const gen = vr.gen;
+      renderViewerPage(best).catch((e) => console.warn('Pagina renderen mislukt', best + 1, e)).finally(() => {
+        if (gen !== vr.gen) return;
+        vr.active--;
+        pumpViewer();
+      });
+    }
+  }
+
+  async function renderViewerPage(i) {
+    const el = viewer.children[i];
+    const pdf = state.pdf;
+    const scale = view.scale;
+    const page = await pdf.getPage(i + 1);
+    const { w, h } = state.sizes[i];
+    const dpr = window.devicePixelRatio || 1;
+    const s = Math.min(scale * dpr, Math.sqrt(MAX_CANVAS_PIXELS / (w * h)));
+    const vp = page.getViewport({ scale: s });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.ceil(vp.width); canvas.height = Math.ceil(vp.height);
+    try {
+      await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+    } finally {
+      page.cleanup();
+    }
+    if (pdf !== state.pdf || !vr.visible.has(i)) { canvas.width = canvas.height = 0; return; }
+    const sheet = el.querySelector('.vsheet');
+    const old = sheet.querySelector('canvas');
+    if (old) { old.width = old.height = 0; old.remove(); }
+    sheet.prepend(canvas);
+    vr.scaleOf.set(i, scale);
+    if (scale !== view.scale) vr.wanted.add(i); // zoom changed while rendering
+  }
+
+  function availableArea() {
+    const tb = $('toolbar').offsetHeight;
+    return {
+      w: main.clientWidth - 32 - 4,
+      h: main.clientHeight - tb - 26 /* page header */ - 24,
+    };
+  }
+
+  function computeFit() {
+    const { w: W, h: H } = availableArea();
+    const { w, h } = state.sizes[view.current] || state.sizes[0];
+    if (view.fit === 'page') { view.cols = 1; view.scale = Math.min(H / h, W / w); }
+    else if (view.fit === 'two') { view.cols = 2; view.scale = Math.min(H / h, (W - 18) / (2 * w)); }
+    else if (view.fit === 'width') { view.cols = 1; view.scale = W / w; }
+    view.scale = Math.max(0.1, view.scale);
+  }
+
+  function applyLayout(keepPage = true) {
+    const anchor = keepPage ? captureAnchor() : null;
+    if (view.fit !== 'custom') computeFit();
+    viewer.style.gridTemplateColumns = `repeat(${view.cols}, max-content)`;
+    for (let i = 0; i < state.pageCount; i++) {
+      const sheet = viewer.children[i].querySelector('.vsheet');
+      sheet.style.width = Math.round(state.sizes[i].w * view.scale) + 'px';
+      sheet.style.height = Math.round(state.sizes[i].h * view.scale) + 'px';
+    }
+    $('zLabel').textContent = Math.round(view.scale / (96 / 72) * 100) + '%';
+    for (const [id, fit] of [['fitPage', 'page'], ['fitTwo', 'two'], ['fitWidth', 'width']]) $(id).classList.toggle('active', view.fit === fit);
+    if (anchor) restoreAnchor(anchor);
+    for (const i of vr.visible) if (vr.scaleOf.get(i) !== view.scale) vr.wanted.add(i);
+    pumpViewer();
+  }
+
+  // Keep the same spot of the same page in view when zooming.
+  function captureAnchor() {
+    const el = viewer.children[view.current];
+    if (!el) return null;
+    const top = main.getBoundingClientRect().top + $('toolbar').offsetHeight;
+    const r = el.getBoundingClientRect();
+    return { i: view.current, frac: r.height ? (top - r.top) / r.height : 0 };
+  }
+  function restoreAnchor(a) {
+    const el = viewer.children[a.i];
+    const top = main.getBoundingClientRect().top + $('toolbar').offsetHeight;
+    const r = el.getBoundingClientRect();
+    main.scrollTop += (r.top + Math.max(0, a.frac) * r.height) - top;
+  }
+
+  function scrollToPage(i, onlyIfHidden = false) {
+    i = Math.max(0, Math.min(state.pageCount - 1, i));
+    const el = viewer.children[i];
+    const top = main.getBoundingClientRect().top + $('toolbar').offsetHeight;
+    const r = el.getBoundingClientRect();
+    if (onlyIfHidden && r.top >= top && r.bottom <= main.getBoundingClientRect().bottom) return;
+    main.scrollTop += r.top - top - 8;
+    setCurrent(i);
+  }
+
+  function setCurrent(i) {
+    view.current = i;
+    if (document.activeElement !== $('vPage')) $('vPage').value = i + 1;
+  }
+
+  function updateCurrentFromScroll() {
+    if (view.mode !== 'viewer' || !state.pageCount) return;
+    const mid = main.getBoundingClientRect().top + $('toolbar').offsetHeight + main.clientHeight * 0.25;
+    let cur = null;
+    for (const i of [...vr.visible].sort((a, b) => a - b)) {
+      const r = viewer.children[i].getBoundingClientRect();
+      if (r.bottom > mid) { cur = i; break; }
+    }
+    if (cur !== null) setCurrent(cur);
+  }
+  let scrollTimer = 0;
+  main.addEventListener('scroll', () => {
+    if (scrollTimer) return;
+    scrollTimer = setTimeout(() => { scrollTimer = 0; updateCurrentFromScroll(); }, 80);
   });
-  overlay.addEventListener('pointermove', (e) => { if (ed.start) updateDraft(relPos(e)); });
-  overlay.addEventListener('pointerup', (e) => {
-    if (!ed.start) return;
-    const r = draftRect(relPos(e));
-    ed.start = null; ed.draft.remove(); ed.draft = null;
-    const b = overlay.getBoundingClientRect();
-    if (r.w * b.width < 4 || r.h * b.height < 4) return; // just a click
-    ed.history.push({ page: ed.page, rects: state.redactions[ed.page].slice() });
-    state.redactions[ed.page].push(r);
-    changed();
+
+  function setMode(mode, page) {
+    if (!state.pdf) return;
+    view.mode = mode;
+    $('workspace').className = 'mode-' + mode;
+    main.classList.toggle('dark', mode === 'viewer');
+    $('modeGrid').classList.toggle('active', mode === 'grid');
+    $('modeView').classList.toggle('active', mode === 'viewer');
+    if (mode === 'viewer') {
+      if (page !== undefined) setCurrent(page);
+      applyLayout(false);
+      scrollToPage(view.current);
+      main.focus({ preventScroll: true });
+    } else {
+      // Free the large page images.
+      for (const el of viewer.querySelectorAll('canvas')) { el.width = el.height = 0; el.remove(); }
+      vr.scaleOf.clear(); vr.wanted.clear();
+      const card = grid.children[view.current];
+      if (card) card.scrollIntoView({ block: 'center' });
+    }
+  }
+
+  const step = () => view.cols;
+  $('modeGrid').onclick = () => setMode('grid');
+  $('modeView').onclick = () => setMode('viewer');
+  $('vPrev').onclick = () => scrollToPage(view.current - step());
+  $('vNext').onclick = () => scrollToPage(view.current + step());
+  $('vPage').addEventListener('change', () => scrollToPage((+$('vPage').value || 1) - 1));
+  $('vPage').addEventListener('keydown', (e) => { if (e.key === 'Enter') { scrollToPage((+$('vPage').value || 1) - 1); main.focus({ preventScroll: true }); } });
+  const zoomBy = (f) => { view.fit = 'custom'; view.scale = Math.max(0.1, Math.min(8, view.scale * f)); applyLayout(); };
+  $('zIn').onclick = () => zoomBy(1.2);
+  $('zOut').onclick = () => zoomBy(1 / 1.2);
+  $('fitPage').onclick = () => { view.fit = 'page'; applyLayout(); scrollToPage(view.current); };
+  $('fitTwo').onclick = () => { view.fit = 'two'; applyLayout(); scrollToPage(view.current - (view.current % 2)); };
+  $('fitWidth').onclick = () => { view.fit = 'width'; applyLayout(); };
+  $('fullscreen').onclick = toggleFullscreen;
+  function toggleFullscreen() {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen().catch(() => {});
+  }
+
+  main.addEventListener('wheel', (e) => {
+    if (view.mode !== 'viewer' || !(e.ctrlKey || e.metaKey)) return;
+    e.preventDefault();
+    zoomBy(Math.exp(-e.deltaY * 0.002));
+  }, { passive: false });
+
+  let resizeTimer = 0;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => { if (view.mode === 'viewer' && view.fit !== 'custom') applyLayout(); }, 120);
   });
-  overlay.addEventListener('pointercancel', () => { if (ed.draft) ed.draft.remove(); ed.start = ed.draft = null; });
 
-  function draftRect(p) {
-    const s = ed.start;
-    return { x: Math.min(s.x, p.x), y: Math.min(s.y, p.y), w: Math.abs(p.x - s.x), h: Math.abs(p.y - s.y) };
-  }
-  function updateDraft(p) {
-    const r = draftRect(p);
-    Object.assign(ed.draft.style, { left: r.x * 100 + '%', top: r.y * 100 + '%', width: r.w * 100 + '%', height: r.h * 100 + '%' });
-  }
-
-  $('edPrev').onclick = () => ed.page > 0 && showEditorPage(ed.page - 1);
-  $('edNext').onclick = () => ed.page < state.pageCount - 1 && showEditorPage(ed.page + 1);
-  $('edClose').onclick = closeEditor;
-  $('edClear').onclick = () => {
-    if (!state.redactions[ed.page].length) return;
-    ed.history.push({ page: ed.page, rects: state.redactions[ed.page].slice() });
-    state.redactions[ed.page] = [];
-    changed();
-  };
-  function undo() {
-    const h = ed.history.pop();
-    if (!h) return;
-    state.redactions[h.page] = h.rects;
-    if (h.page !== ed.page) showEditorPage(h.page);
-    state.dirty = true;
-    drawEditorRects(); drawThumbRedactions(h.page);
-  }
   document.addEventListener('keydown', (e) => {
-    if ($('editor').hidden) return;
-    if (e.key === 'Escape') closeEditor();
-    else if (e.key === 'ArrowLeft') $('edPrev').click();
-    else if (e.key === 'ArrowRight') $('edNext').click();
-    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
+    if (!state.pdf) return;
+    const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName);
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); undo(); return; }
+    if (view.mode !== 'viewer' || typing || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'ArrowLeft') { e.preventDefault(); $('vPrev').click(); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); $('vNext').click(); }
+    else if (e.key === 'Home') { e.preventDefault(); scrollToPage(0); }
+    else if (e.key === 'End') { e.preventDefault(); scrollToPage(state.pageCount - 1); }
+    else if (e.key === '+' || e.key === '=') zoomBy(1.2);
+    else if (e.key === '-') zoomBy(1 / 1.2);
+    else if (e.key.toLowerCase() === 'f') toggleFullscreen();
+    else if (e.key === 'Escape' && !document.fullscreenElement) setMode('grid');
   });
-  window.addEventListener('resize', () => { if (!$('editor').hidden) showEditorPage(ed.page); });
 
   // ---------- export ----------
   $('dlSel').onclick = () => exportPdf([...state.selected].sort((a, b) => a - b));
