@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDF knippen &amp; anonimiseren</title>
+<style>
+/*CSS*/
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">PDF knippen &amp; anonimiseren <span class="offline">offline</span></div>
+  <div class="file-info" id="fileInfo"></div>
+  <label class="btn" for="fileInput">PDF openen…</label>
+  <input type="file" id="fileInput" accept="application/pdf,.pdf" hidden>
+</header>
+
+<main id="main">
+  <section id="dropZone" class="drop-zone">
+    <div class="drop-inner">
+      <div class="drop-icon">📄</div>
+      <h1>Sleep een PDF hierheen</h1>
+      <p>of <label for="fileInput" class="link">kies een bestand</label></p>
+      <ul class="howto">
+        <li><b>Knippen:</b> selecteer pagina's en download ze als nieuwe PDF.</li>
+        <li><b>Weglakken:</b> open een pagina, trek vlakken over tekst of plaatjes. Bij het downloaden wordt die informatie echt verwijderd.</li>
+      </ul>
+      <p class="privacy">Alles gebeurt in je browser. Er wordt niets geüpload.</p>
+    </div>
+  </section>
+
+  <section id="workspace" hidden>
+    <div class="toolbar">
+      <div class="group">
+        <button class="btn small" id="selAll">Alles</button>
+        <button class="btn small" id="selNone">Geen</button>
+        <input id="rangeInput" class="range" placeholder="bijv. 1-3, 7, 9-" title="Pagina's selecteren op nummer">
+        <button class="btn small" id="rangeBtn">Selecteer</button>
+        <span id="selCount" class="muted"></span>
+      </div>
+      <div class="group">
+        <label class="muted">Vlak&nbsp;<select id="fillColor"><option value="#000000">zwart</option><option value="#ffffff">wit</option></select></label>
+        <label class="muted">Kwaliteit&nbsp;<select id="dpi"><option value="150">150 dpi</option><option value="200" selected>200 dpi</option><option value="300">300 dpi</option></select></label>
+      </div>
+      <div class="group">
+        <button class="btn primary" id="dlSel" disabled>Download selectie</button>
+        <button class="btn" id="dlAll">Download hele document</button>
+      </div>
+    </div>
+    <p class="hint">Klik op een pagina om hem te selecteren (Shift-klik voor een reeks). Dubbelklik of klik op <b>✎</b> om vlakken weg te lakken. Weglakkingen worden bij elke download toegepast.</p>
+    <div id="grid" class="grid"></div>
+  </section>
+</main>
+
+<div id="editor" class="editor" hidden>
+  <div class="editor-bar">
+    <button class="btn small" id="edPrev" title="Vorige pagina (←)">◀</button>
+    <span id="edLabel"></span>
+    <button class="btn small" id="edNext" title="Volgende pagina (→)">▶</button>
+    <span class="muted sep">Sleep om een vlak te tekenen. Klik op × om het te verwijderen. Ctrl+Z = ongedaan maken.</span>
+    <button class="btn small" id="edClear">Wis vlakken op deze pagina</button>
+    <button class="btn primary small" id="edClose">Klaar (Esc)</button>
+  </div>
+  <div class="editor-stage" id="edStage">
+    <div class="page-wrap" id="edWrap">
+      <canvas id="edCanvas"></canvas>
+      <div class="overlay" id="edOverlay"></div>
+    </div>
+  </div>
+</div>
+
+<div id="busy" class="busy" hidden><div class="busy-box"><div class="spinner"></div><div id="busyText">Bezig…</div></div></div>
+<div id="dragShade" class="drag-shade" hidden><div>Laat los om de PDF te openen</div></div>
+
+<!--PDFJS-->
+<!--WORKER-->
+<!--PDFLIB-->
+<!--APP-->
+</body>
+</html>
