@@ -2,7 +2,7 @@
 
 Een eenvoudige app voor in de browser. Je kunt er pagina's mee uit een PDF knippen en informatie **echt** mee weglakken. De app werkt volledig offline: alles gebeurt op je eigen computer en er wordt niets geüpload.
 
-**Online gebruiken:** https://tomkooij.github.io/PDFedit/
+**Online gebruiken:** https://www.tomkooij.nl/PDFedit/
 
 **Offline gebruiken:** download [`PDFedit.html`](PDFedit.html) (een los bestand van ongeveer 2 MB) en open het met een dubbelklik in Chrome, Edge of Firefox. Je hebt geen installatie en geen internet nodig.
 
